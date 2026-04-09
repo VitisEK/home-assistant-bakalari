@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Bakalari",
+        "description": "Add one Bakalari child/account. To monitor multiple children, add the integration multiple times.",
+        "data": {
+          "url": "Bakalari URL",
+          "username": "Username",
+          "password": "Password",
+          "scan_interval_minutes": "Update interval (minutes)",
+          "recent_marks_limit": "Recent marks kept per subject",
+          "recent_messages_limit": "Recent messages kept per list"
+        },
+        "data_description": {
+          "url": "You can paste the login page or the base school URL. The integration normalizes it automatically.",
+          "recent_marks_limit": "This limits how many recent marks are stored in subject attributes.",
+          "recent_messages_limit": "This limits how many recent Komens messages are stored in sensor attributes."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to Bakalari",
+      "invalid_auth": "Invalid username or password",
+      "invalid_url": "Invalid Bakalari URL",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This child/account is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Bakalari options",
+        "data": {
+          "scan_interval_minutes": "Update interval (minutes)",
+          "recent_marks_limit": "Recent marks kept per subject",
+          "recent_messages_limit": "Recent messages kept per list"
+        },
+        "data_description": {
+          "recent_marks_limit": "This limits how many recent marks are stored in subject attributes.",
+          "recent_messages_limit": "This limits how many recent Komens messages are stored in sensor attributes."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+set_homework_done:
+  name: Set Homework Done
+  description: Mark one Bakalari homework as done or not done.
+  fields:
+    entry_id:
+      name: Entry ID
+      description: Required when more than one Bakalari child/account is configured.
+      example: 01KMN9MDY7YWJ0EMH2BN31XV3Z
+      required: false
+      selector:
+        text:
+    homework_id:
+      name: Homework ID
+      description: Bakalari homework identifier.
+      example: XLBJULQIGG
+      required: true
+      selector:
+        text:
+    done:
+      name: Done
+      description: true marks the homework as done, false reopens it.
+      required: true
+      selector:
+        boolean:

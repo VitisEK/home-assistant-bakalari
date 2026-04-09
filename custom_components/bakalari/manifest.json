@@ -1,0 +1,13 @@
+{
+  "domain": "bakalari",
+  "name": "Bakalari",
+  "config_flow": true,
+  "documentation": "https://github.com/VitisEK/home-assistant-bakalari",
+  "issue_tracker": "https://github.com/VitisEK/home-assistant-bakalari/issues",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "loggers": ["custom_components.bakalari"],
+  "codeowners": ["@VitisEK"],
+  "requirements": [],
+  "version": "0.1.0"
+}
