@@ -1,4 +1,5 @@
 {
   "name": "Bakalari",
-  "country": "CZ"
+  "country": "CZ",
+  "homeassistant": "2026.12.0"
 }
