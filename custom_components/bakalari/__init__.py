@@ -4,24 +4,29 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.helpers import llm
 
 from .const import DOMAIN, PLATFORMS
 from .coordinator import BakalariDataUpdateCoordinator
+from .llm_api import BakalariAPI
 from .panel import async_register_panel
-from .services import async_register_services, async_unregister_services
+from .services import async_register_services
 from .websocket_api import async_register as async_register_websocket_api
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the shared Bakalari panel, WebSocket command and service."""
+    hass.data.setdefault(DOMAIN, {})
+    await async_register_panel(hass)
+    async_register_websocket_api(hass)
+    async_register_services(hass)
+    llm.async_register_api(hass, BakalariAPI(hass=hass, id=DOMAIN, name="Bakaláři"))
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Bakalari from a config entry."""
-    hass.data.setdefault(DOMAIN, {})
-
-    if not hass.data[DOMAIN].get("_frontend_registered"):
-        await async_register_panel(hass)
-        async_register_websocket_api(hass)
-        async_register_services(hass)
-        hass.data[DOMAIN]["_frontend_registered"] = True
-
     coordinator = BakalariDataUpdateCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
 
@@ -37,11 +42,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id, None)
-        if not any(
-            key != "_frontend_registered" for key in hass.data.get(DOMAIN, {})
-        ):
-            async_unregister_services(hass)
-            hass.data[DOMAIN].pop("_frontend_registered", None)
     return unload_ok
 
 

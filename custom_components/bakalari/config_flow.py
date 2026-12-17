@@ -8,12 +8,13 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigFlowResult
 from homeassistant.const import CONF_PASSWORD, CONF_URL, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
 
+from .access import CONF_ALLOWED_USERS, CONF_ALLOW_MCP, CONF_ALLOW_SYSTEM_ACTIONS
 from .api import (
     BakalariApiClient,
     BakalariApiError,
@@ -70,10 +71,19 @@ def _user_schema(
     )
 
 
-def _options_schema(config_entry: ConfigEntry) -> vol.Schema:
+def _options_schema(config_entry: ConfigEntry, users: list) -> vol.Schema:
     """Return the options flow schema."""
+    user_options = [
+        {"value": user.id, "label": user.name or user.id}
+        for user in users if user.is_active and not user.system_generated
+    ]
     return vol.Schema(
         {
+            vol.Optional(CONF_ALLOWED_USERS, default=config_entry.options.get(CONF_ALLOWED_USERS, [])): SelectSelector(
+                SelectSelectorConfig(options=user_options, multiple=True, mode=SelectSelectorMode.DROPDOWN)
+            ),
+            vol.Optional(CONF_ALLOW_MCP, default=config_entry.options.get(CONF_ALLOW_MCP, False)): bool,
+            vol.Optional(CONF_ALLOW_SYSTEM_ACTIONS, default=config_entry.options.get(CONF_ALLOW_SYSTEM_ACTIONS, False)): bool,
             vol.Optional(
                 CONF_SCAN_INTERVAL_MINUTES,
                 default=config_entry.options.get(
@@ -117,9 +127,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> config_entries.OptionsFlow:
         """Return the options flow handler."""
-        return BakalariOptionsFlow(config_entry)
+        return BakalariOptionsFlow()
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle the initial step."""
         if user_input is None:
             return self.async_show_form(
@@ -183,16 +193,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class BakalariOptionsFlow(config_entries.OptionsFlow):
     """Handle Bakalari options."""
 
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        """Initialize the options flow."""
-        self._config_entry = config_entry
-
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
         return self.async_show_form(
             step_id="init",
-            data_schema=_options_schema(self._config_entry),
+            data_schema=_options_schema(self.config_entry, await self.hass.auth.async_get_users()),
         )

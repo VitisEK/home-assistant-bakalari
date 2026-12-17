@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 import voluptuous as vol
 
+from .access import CONF_ALLOW_SYSTEM_ACTIONS, user_can_control
 from .const import DOMAIN
 from .coordinator import BakalariDataUpdateCoordinator
 
@@ -24,12 +25,23 @@ SERVICE_SET_HOMEWORK_DONE_SCHEMA = vol.Schema(
 
 def async_register_services(hass: HomeAssistant) -> None:
     """Register Bakalari services."""
-    if hass.services.has_service(DOMAIN, SERVICE_SET_HOMEWORK_DONE):
-        return
-
     async def async_handle_set_homework_done(call: ServiceCall) -> None:
         """Set one homework as done or undone."""
-        coordinator = _resolve_coordinator(hass, call.data)
+        user_id = call.context.user_id
+        user = await hass.auth.async_get_user(user_id) if user_id else None
+        coordinators = {
+            entry_id: coordinator
+            for entry_id, coordinator in hass.data.get(DOMAIN, {}).items()
+            if (
+                user is not None and user_can_control(coordinator.entry, user)
+                or user_id is None and coordinator.entry.options.get(CONF_ALLOW_SYSTEM_ACTIONS, False)
+            )
+        }
+        if not coordinators:
+            raise HomeAssistantError("No accessible Bakalari account is available")
+        if not call.data.get("entry_id") and len(hass.data.get(DOMAIN, {})) > 1:
+            raise HomeAssistantError("Multiple Bakalari accounts are loaded; entry_id is required")
+        coordinator = _resolve_coordinator(coordinators, call.data)
         homework_id = str(call.data["homework_id"])
         done = bool(call.data["done"])
 
@@ -44,33 +56,21 @@ def async_register_services(hass: HomeAssistant) -> None:
     )
 
 
-def async_unregister_services(hass: HomeAssistant) -> None:
-    """Unregister Bakalari services when the last entry is removed."""
-    if hass.services.has_service(DOMAIN, SERVICE_SET_HOMEWORK_DONE):
-        hass.services.async_remove(DOMAIN, SERVICE_SET_HOMEWORK_DONE)
-
-
 def _resolve_coordinator(
-    hass: HomeAssistant, service_data: dict[str, Any]
+    coordinators: dict[str, BakalariDataUpdateCoordinator], service_data: dict[str, Any]
 ) -> BakalariDataUpdateCoordinator:
     """Resolve which Bakalari config entry should handle a service call."""
-    coordinators = [
-        value
-        for key, value in hass.data.get(DOMAIN, {}).items()
-        if key != "_frontend_registered" and isinstance(value, BakalariDataUpdateCoordinator)
-    ]
     if not coordinators:
-        raise HomeAssistantError("No Bakalari config entry is loaded")
+        raise HomeAssistantError("No accessible Bakalari account is available")
 
     entry_id = service_data.get("entry_id")
     if entry_id:
-        for coordinator in coordinators:
-            if coordinator.entry.entry_id == entry_id:
-                return coordinator
-        raise HomeAssistantError(f"Bakalari entry '{entry_id}' was not found")
+        if entry_id not in coordinators:
+            raise HomeAssistantError("No accessible Bakalari account is available")
+        return coordinators[entry_id]
 
     if len(coordinators) == 1:
-        return coordinators[0]
+        return next(iter(coordinators.values()))
 
     raise HomeAssistantError(
         "Multiple Bakalari entries are loaded, so 'entry_id' is required"

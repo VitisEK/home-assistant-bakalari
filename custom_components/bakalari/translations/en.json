@@ -36,11 +36,17 @@
         "data": {
           "scan_interval_minutes": "Update interval (minutes)",
           "recent_marks_limit": "Recent marks kept per subject",
-          "recent_messages_limit": "Recent messages kept per list"
+          "recent_messages_limit": "Recent messages kept per list",
+          "allowed_users": "Users with access",
+          "allow_system_actions": "Allow system automations",
+          "allow_mcp": "Allow MCP access to this account"
         },
         "data_description": {
           "recent_marks_limit": "This limits how many recent marks are stored in subject attributes.",
-          "recent_messages_limit": "This limits how many recent Komens messages are stored in sensor attributes."
+          "recent_messages_limit": "This limits how many recent Komens messages are stored in sensor attributes.",
+          "allowed_users": "Selected active users can access this account in the panel. Administrators always have access.",
+          "allow_system_actions": "Allows actions without a user identity, such as automations. These may also be triggered by other events and users.",
+          "allow_mcp": "Allows MCP clients signed in as an assigned user to read school data from this account. External AI clients may send the data outside Home Assistant."
         }
       }
     }

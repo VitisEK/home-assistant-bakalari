@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Bakaláři",
+        "description": "Přidejte jeden účet Bakalářů. Pokud chcete sledovat více dětí, přidejte integraci pro každé dítě zvlášť.",
+        "data": {
+          "url": "Adresa Bakalářů",
+          "username": "Uživatelské jméno",
+          "password": "Heslo",
+          "scan_interval_minutes": "Interval aktualizace (minuty)",
+          "recent_marks_limit": "Počet posledních známek na předmět",
+          "recent_messages_limit": "Počet posledních zpráv na seznam"
+        },
+        "data_description": {
+          "url": "Zadejte adresu přihlašovací stránky nebo základní adresu Bakalářů vaší školy.",
+          "recent_marks_limit": "Určuje, kolik posledních známek se uloží do atributů předmětu.",
+          "recent_messages_limit": "Určuje, kolik posledních zpráv Komens se uloží do atributů senzorů."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nelze se připojit k Bakalářům",
+      "invalid_auth": "Neplatné uživatelské jméno nebo heslo",
+      "invalid_url": "Neplatná adresa Bakalářů",
+      "unknown": "Neočekávaná chyba"
+    },
+    "abort": {
+      "already_configured": "Tento účet už je nastavený"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Nastavení Bakalářů",
+        "data": {
+          "scan_interval_minutes": "Interval aktualizace (minuty)",
+          "recent_marks_limit": "Počet posledních známek na předmět",
+          "recent_messages_limit": "Počet posledních zpráv na seznam",
+          "allowed_users": "Uživatelé s přístupem",
+          "allow_system_actions": "Povolit systémové automatizace",
+          "allow_mcp": "Zpřístupnit účet přes MCP"
+        },
+        "data_description": {
+          "recent_marks_limit": "Určuje, kolik posledních známek se uloží do atributů předmětu.",
+          "recent_messages_limit": "Určuje, kolik posledních zpráv Komens se uloží do atributů senzorů.",
+          "allowed_users": "Vybraní aktivní uživatelé mají přístup k tomuto účtu v panelu. Administrátoři mají přístup vždy.",
+          "allow_system_actions": "Povolí akce bez identity uživatele, například automatizace. Spouštět je mohou i jiné události a uživatelé.",
+          "allow_mcp": "Povolí klientům MCP přihlášeným jako přiřazený uživatel číst školní údaje tohoto účtu. Odesláním údajů externímu AI klientovi mohou údaje opustit Home Assistant."
+        }
+      }
+    }
+  }
+}

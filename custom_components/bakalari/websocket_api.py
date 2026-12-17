@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from .access import user_can_access, user_can_control
 from .calendar import _parse_date, _parse_time, _sorted_timetable_days, _timetable_lessons
 from .const import DOMAIN
 from .coordinator import BakalariDataUpdateCoordinator
@@ -39,7 +40,9 @@ async def ws_timetable_panel(
     for value in hass.data.get(DOMAIN, {}).values():
         if not isinstance(value, BakalariDataUpdateCoordinator):
             continue
-        entries.append(_serialize_entry(value))
+        if not user_can_access(value.entry, connection.user):
+            continue
+        entries.append(_serialize_entry(value, can_write=user_can_control(value.entry, connection.user)))
 
     entries.sort(
         key=lambda item: (
@@ -57,10 +60,13 @@ async def ws_timetable_panel(
     )
 
 
-def _serialize_entry(coordinator: BakalariDataUpdateCoordinator) -> dict[str, Any]:
+def _serialize_entry(
+    coordinator: BakalariDataUpdateCoordinator, *, can_write: bool
+) -> dict[str, Any]:
     """Serialize one Bakalari config entry for the panel."""
     user = coordinator.data.get("user", {})
     class_payload = user.get("Class") or {}
+    last_updated = coordinator.last_update_success_time
 
     return {
         "entry_id": coordinator.entry.entry_id,
@@ -69,6 +75,9 @@ def _serialize_entry(coordinator: BakalariDataUpdateCoordinator) -> dict[str, An
         "school": user.get("SchoolOrganizationName"),
         "class_abbrev": class_payload.get("Abbrev"),
         "class_name": class_payload.get("Name"),
+        "last_updated": last_updated.isoformat() if last_updated else None,
+        "last_update_success": coordinator.last_update_success,
+        "can_write": can_write,
         "grades": _serialize_grades(coordinator.data),
         "homeworks": _serialize_homeworks(coordinator.data),
         "messages": _serialize_messages(coordinator.data),

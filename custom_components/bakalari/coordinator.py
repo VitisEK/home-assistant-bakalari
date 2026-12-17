@@ -13,7 +13,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_URL, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import TimestampDataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .api import (
@@ -113,7 +113,7 @@ def _merge_timetable_payloads(*payloads: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class BakalariDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+class BakalariDataUpdateCoordinator(TimestampDataUpdateCoordinator[dict[str, Any]]):
     """Fetch and store Bakalari data for one child/account."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -140,6 +140,7 @@ class BakalariDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN}_{entry.entry_id}",
             update_interval=timedelta(minutes=self.runtime_config.scan_interval_minutes),
         )

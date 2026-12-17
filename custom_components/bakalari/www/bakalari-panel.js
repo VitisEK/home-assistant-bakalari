@@ -22,11 +22,17 @@ const STRINGS = {
     nextWeek: "Příští týden",
     refresh: "Obnovit",
     loading: "Načítám data…",
+    lastUpdated: "Poslední aktualizace",
+    staleData: "Zobrazují se naposledy načtená data z Bakalářů.",
+    noLessonsToday: "Žádné hodiny",
+    cancelledLesson: "Zrušená hodina",
+    homeworkSaving: "Ukládám stav úkolu…",
+    homeworkSaveError: "Stav úkolu se nepodařilo uložit. Zkuste to znovu.",
     emptyTimetable: "Pro vybraný týden tu zatím nejsou žádné hodiny.",
     emptyGrades: "Zatím tu nejsou žádné načtené známky.",
     emptyHomeworks: "Zatím tu nejsou žádné načtené úkoly.",
     emptyMessages: "Zatím tu nejsou žádné načtené zprávy.",
-    noData: "Zatím tu nejsou žádná načtená data.",
+    noData: "Nemáte k dispozici žádný účet Bakalářů. Přidejte účet v nastavení integrace nebo požádejte správce o přístup.",
     loadError: "Data se nepodařilo načíst.",
     dayTypeHoliday: "Volno",
     room: "Místnost",
@@ -120,11 +126,17 @@ const STRINGS = {
     nextWeek: "Next week",
     refresh: "Refresh",
     loading: "Loading data…",
+    lastUpdated: "Last updated",
+    staleData: "Showing the last available data from Bakaláři.",
+    noLessonsToday: "No lessons",
+    cancelledLesson: "Cancelled lesson",
+    homeworkSaving: "Saving homework status…",
+    homeworkSaveError: "Could not save homework status. Try again.",
     emptyTimetable: "No lessons are available for the selected week yet.",
     emptyGrades: "No grades are available yet.",
     emptyHomeworks: "No homeworks are available yet.",
     emptyMessages: "No messages are available yet.",
-    noData: "No Bakalari data is available yet.",
+    noData: "No Bakaláři account is available to you. Add an account in the integration settings or ask an administrator for access.",
     loadError: "Could not load the data.",
     dayTypeHoliday: "No lessons",
     room: "Room",
@@ -211,6 +223,9 @@ class BakalariPanel extends HTMLElement {
     this._selectedMessageId = null;
     this._selectedMessageFilter = "all";
     this._loading = false;
+    this._hasLoaded = false;
+    this._savingHomework = null;
+    this._homeworkError = null;
     this._error = "";
 
     this.shadowRoot.addEventListener("click", (event) => this._handleClick(event));
@@ -224,7 +239,7 @@ class BakalariPanel extends HTMLElement {
       this._render();
     }
 
-    if (!this._loading && this._entries.length === 0 && !this._error) {
+    if (!this._hasLoaded && !this._error) {
       this._loadData();
     }
   }
@@ -243,7 +258,7 @@ class BakalariPanel extends HTMLElement {
   }
 
   async _loadData() {
-    if (!this._hass) {
+    if (!this._hass || this._loading) {
       return;
     }
 
@@ -256,9 +271,14 @@ class BakalariPanel extends HTMLElement {
         type: "bakalari/timetable_panel",
       });
       this._entries = Array.isArray(payload?.entries) ? payload.entries : [];
+      this._hasLoaded = true;
       this._syncSelection();
-    } catch (err) {
-      this._error = err?.message || this._t("loadError");
+    } catch (error) {
+      if (error?.code === "unauthorized") {
+        this._entries = [];
+        this._syncSelection();
+      }
+      this._error = "loadError";
     } finally {
       this._loading = false;
       this._render();
@@ -357,7 +377,7 @@ class BakalariPanel extends HTMLElement {
     }
 
     const actionButton = event.target?.closest?.("[data-action]");
-    if (actionButton?.dataset.action === "refresh") {
+    if (actionButton?.dataset.action === "refresh" && !this._savingHomework) {
       this._loadData();
     }
   }
@@ -418,6 +438,13 @@ class BakalariPanel extends HTMLElement {
   }
 
   _render() {
+    // Replacing the markup must not send keyboard users back to the page start.
+    const previousGrid = this.shadowRoot.getElementById("timetable-grid");
+    const previousGridScroll = previousGrid?.scrollLeft;
+    const focused = this.shadowRoot.activeElement;
+    const focusKey = focused && Array.from(focused.attributes).find(
+      ({ name }) => name === "id" || (name.startsWith("data-") && name !== "data-homework-toggle-done")
+    );
     const entry = this._selectedEntry();
     const week = this._selectedWeek();
     const gradeSubject = this._selectedGradeSubject(entry);
@@ -439,17 +466,18 @@ class BakalariPanel extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          --panel-bg: linear-gradient(180deg, rgba(247, 250, 252, 1) 0%, rgba(237, 244, 249, 1) 100%);
-          --card-bg: rgba(255, 255, 255, 0.88);
-          --card-bg-strong: rgba(255, 255, 255, 0.95);
-          --card-border: rgba(140, 167, 184, 0.28);
-          --text-main: #1d3442;
-          --text-muted: #5f7888;
-          --accent: #0d8fdc;
-          --accent-strong: #0875b8;
-          --accent-soft: rgba(13, 143, 220, 0.1);
-          --grid-line: rgba(166, 186, 198, 0.34);
-          --shadow: 0 24px 56px rgba(25, 61, 82, 0.08);
+          color-scheme: light dark;
+          --panel-bg: var(--primary-background-color, light-dark(#f5f6f7, #111));
+          --card-bg: var(--card-background-color, light-dark(#fff, #202124));
+          --card-bg-strong: var(--secondary-background-color, light-dark(#f0f2f4, #292b2e));
+          --text-main: var(--primary-text-color, light-dark(#202124, #f1f3f4));
+          --text-muted: var(--secondary-text-color, light-dark(#50565c, #bfc5cb));
+          --card-border: var(--divider-color, light-dark(#d5d9de, #474b50));
+          --grid-line: var(--card-border);
+          --accent: var(--primary-color, light-dark(#096897, #66cafa));
+          --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--card-bg));
+          --error-surface: color-mix(in srgb, var(--error-color, #db4437) 15%, var(--card-bg));
+          --warning-surface: color-mix(in srgb, var(--warning-color, #ffa600) 16%, var(--card-bg));
           display: block;
           min-height: 100%;
           color: var(--text-main);
@@ -468,10 +496,8 @@ class BakalariPanel extends HTMLElement {
         .shell {
           padding: 24px;
           min-height: 100vh;
-          background:
-            radial-gradient(circle at top right, rgba(13, 143, 220, 0.12), transparent 32%),
-            radial-gradient(circle at bottom left, rgba(96, 168, 119, 0.14), transparent 26%),
-            var(--panel-bg);
+          background: var(--panel-bg);
+          overflow-wrap: anywhere;
         }
 
         .hero {
@@ -509,8 +535,8 @@ class BakalariPanel extends HTMLElement {
         .meta-pill {
           padding: 8px 12px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.74);
-          border: 1px solid rgba(13, 143, 220, 0.14);
+          background: var(--card-bg);
+          border: 1px solid var(--card-border);
           color: var(--text-muted);
           font-size: 13px;
           font-weight: 600;
@@ -530,15 +556,15 @@ class BakalariPanel extends HTMLElement {
           gap: 8px;
           padding: 8px 12px;
           border-radius: 16px;
-          background: rgba(255, 255, 255, 0.84);
+          background: var(--card-bg);
           border: 1px solid var(--card-border);
-          box-shadow: 0 10px 24px rgba(25, 61, 82, 0.06);
         }
 
         label {
           color: var(--text-muted);
           font-size: 13px;
           font-weight: 700;
+          flex-shrink: 0;
         }
 
         select {
@@ -546,16 +572,17 @@ class BakalariPanel extends HTMLElement {
           background: transparent;
           color: var(--text-main);
           min-width: 220px;
-          outline: none;
+          max-width: 100%;
         }
 
         .switch {
           display: inline-flex;
+          flex-wrap: wrap;
+          max-width: 100%;
           padding: 4px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.88);
+          background: var(--card-bg);
           border: 1px solid var(--card-border);
-          box-shadow: 0 10px 24px rgba(25, 61, 82, 0.06);
         }
 
         .switch-button,
@@ -565,7 +592,18 @@ class BakalariPanel extends HTMLElement {
           font: inherit;
         }
 
+        :is(button, select, [tabindex]):focus-visible {
+          outline: 2px solid var(--text-main);
+          outline-offset: -2px;
+        }
+
+        button[aria-disabled="true"] {
+          opacity: 0.65;
+          cursor: wait;
+        }
+
         .switch-button {
+          min-height: 44px;
           padding: 10px 18px;
           border-radius: 999px;
           background: transparent;
@@ -574,19 +612,17 @@ class BakalariPanel extends HTMLElement {
         }
 
         .switch-button.active {
-          background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-          color: white;
-          box-shadow: 0 8px 22px rgba(13, 143, 220, 0.26);
+          background: var(--accent-soft);
+          color: var(--text-main);
         }
 
         .refresh-button {
           padding: 11px 15px;
           border-radius: 14px;
-          background: rgba(255, 255, 255, 0.88);
+          background: var(--card-bg);
           color: var(--text-main);
           border: 1px solid var(--card-border);
           font-weight: 700;
-          box-shadow: 0 10px 24px rgba(25, 61, 82, 0.06);
         }
 
         .grid-card,
@@ -595,19 +631,78 @@ class BakalariPanel extends HTMLElement {
         .homework-detail-card,
         .state,
         .empty-state {
-          border-radius: 26px;
+          border-radius: var(--ha-card-border-radius, 12px);
           background: var(--card-bg);
           border: 1px solid var(--card-border);
-          box-shadow: var(--shadow);
-          backdrop-filter: blur(10px);
         }
 
         .grid-card {
           overflow: auto;
         }
 
+        .timetable-agenda {
+          display: none;
+        }
+
+        .timetable-agenda.agenda-only {
+          display: grid;
+          gap: var(--ha-space-3, 12px);
+        }
+
+        .agenda-day {
+          padding: var(--ha-space-4, 16px);
+          border: 1px solid var(--card-border);
+          border-radius: var(--ha-card-border-radius, 12px);
+          background: var(--card-bg);
+        }
+
+        .agenda-day h2 {
+          margin: 0;
+          font-size: 1rem;
+          font-weight: 700;
+        }
+
+        .agenda-note, .data-freshness {
+          margin: var(--ha-space-2, 8px) 0 0;
+          color: var(--text-muted);
+        }
+
+        .data-freshness {
+          margin-block: 0 var(--ha-space-3, 12px);
+        }
+
+        .agenda-lessons {
+          display: grid;
+          gap: var(--ha-space-2, 8px);
+          margin: var(--ha-space-3, 12px) 0 0;
+          padding: 0;
+          list-style: none;
+        }
+
+        .agenda-lesson {
+          display: grid;
+          grid-template-columns: minmax(0, 4em) minmax(0, 1fr);
+          align-items: start;
+          gap: var(--ha-space-2, 8px);
+        }
+
+        .agenda-time {
+          padding-block: var(--ha-space-2, 8px);
+          color: var(--text-muted);
+          font-size: 0.875rem;
+          font-variant-numeric: tabular-nums;
+        }
+
+        .agenda-time span {
+          display: block;
+        }
+
+        .stale-notice {
+          background: var(--warning-surface);
+        }
+
         .grid {
-          min-width: 980px;
+          min-width: min-content;
           display: grid;
           grid-template-columns: 110px repeat(var(--hour-count, 8), minmax(118px, 1fr));
         }
@@ -622,18 +717,18 @@ class BakalariPanel extends HTMLElement {
 
         .corner {
           min-height: 84px;
-          background: rgba(246, 250, 252, 0.88);
+          background: var(--card-bg-strong);
         }
 
         .hour-head {
           min-height: 84px;
           padding: 12px 10px;
           text-align: center;
-          background: rgba(246, 250, 252, 0.92);
+          background: var(--card-bg-strong);
         }
 
         .hour-index {
-          color: var(--accent);
+          color: var(--text-main);
           font-size: 20px;
           font-weight: 800;
           line-height: 1;
@@ -649,11 +744,11 @@ class BakalariPanel extends HTMLElement {
         .day-head {
           min-height: 118px;
           padding: 14px 12px;
-          background: rgba(250, 252, 253, 0.96);
+          background: var(--card-bg-strong);
         }
 
         .day-short {
-          color: var(--accent);
+          color: var(--text-main);
           font-size: 26px;
           font-weight: 800;
           line-height: 1;
@@ -676,12 +771,11 @@ class BakalariPanel extends HTMLElement {
         .cell {
           min-height: 118px;
           padding: 8px;
-          background: rgba(255, 255, 255, 0.45);
+          background: var(--card-bg);
         }
 
         .cell.empty {
-          background:
-            linear-gradient(135deg, rgba(250, 251, 252, 0.8), rgba(241, 246, 249, 0.72));
+          background: var(--card-bg-strong);
         }
 
         .lesson-list {
@@ -696,10 +790,9 @@ class BakalariPanel extends HTMLElement {
           min-height: 100%;
           padding: 12px 12px 10px;
           border-radius: 16px;
-          border: 1px solid var(--lesson-border, rgba(0, 0, 0, 0.08));
-          background: var(--lesson-bg, rgba(255, 255, 255, 0.92));
-          color: var(--lesson-fg, var(--text-main));
-          box-shadow: 0 10px 24px rgba(17, 44, 58, 0.06);
+          border: 1px solid var(--card-border);
+          background: color-mix(in srgb, hsl(var(--lesson-hue) 65% 50%) 14%, var(--card-bg));
+          color: var(--text-main);
         }
 
         .lesson-room {
@@ -781,8 +874,8 @@ class BakalariPanel extends HTMLElement {
           width: 100%;
           text-align: left;
           cursor: pointer;
-          border: 1px solid rgba(13, 143, 220, 0.1);
-          background: rgba(255, 255, 255, 0.88);
+          border: 1px solid var(--card-border);
+          background: var(--card-bg);
           border-radius: 20px;
           padding: 14px;
           transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
@@ -790,14 +883,12 @@ class BakalariPanel extends HTMLElement {
 
         .homework-item:hover {
           transform: translateY(-1px);
-          box-shadow: 0 16px 32px rgba(25, 61, 82, 0.09);
-          border-color: rgba(13, 143, 220, 0.22);
+          border-color: var(--text-main);
         }
 
         .homework-item.active {
-          border-color: rgba(13, 143, 220, 0.4);
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(242, 249, 253, 0.95));
-          box-shadow: 0 18px 34px rgba(13, 143, 220, 0.14);
+          border-color: var(--text-main);
+          background: var(--accent-soft);
         }
 
         .homework-item-top {
@@ -831,7 +922,7 @@ class BakalariPanel extends HTMLElement {
         .meta-pill {
           padding: 6px 10px;
           font-size: 12px;
-          background: rgba(13, 143, 220, 0.06);
+          background: var(--accent-soft);
         }
 
         .status-chip {
@@ -847,34 +938,34 @@ class BakalariPanel extends HTMLElement {
         }
 
         .status-open {
-          background: rgba(13, 143, 220, 0.12);
-          color: #0b77ba;
+          background: var(--accent-soft);
+          color: var(--text-main);
         }
 
         .status-done,
         .status-closed {
-          background: rgba(113, 131, 144, 0.12);
-          color: #607685;
+          background: var(--card-bg-strong);
+          color: var(--text-main);
         }
 
         .status-overdue {
-          background: rgba(223, 80, 80, 0.14);
-          color: #a53b3b;
+          background: var(--error-surface);
+          color: var(--text-main);
         }
 
         .status-today {
-          background: rgba(238, 164, 44, 0.16);
-          color: #a66300;
+          background: var(--warning-surface);
+          color: var(--text-main);
         }
 
         .status-unread {
-          background: rgba(13, 143, 220, 0.12);
-          color: #0b77ba;
+          background: var(--accent-soft);
+          color: var(--text-main);
         }
 
         .status-read {
-          background: rgba(113, 131, 144, 0.12);
-          color: #607685;
+          background: var(--card-bg-strong);
+          color: var(--text-main);
         }
 
         .homework-detail-card {
@@ -894,10 +985,9 @@ class BakalariPanel extends HTMLElement {
           font: inherit;
           padding: 12px 16px;
           border-radius: 14px;
-          background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-          color: white;
+          background: var(--accent-soft);
+          color: var(--text-main);
           font-weight: 800;
-          box-shadow: 0 12px 26px rgba(13, 143, 220, 0.24);
         }
 
         .detail-top {
@@ -933,8 +1023,8 @@ class BakalariPanel extends HTMLElement {
         .detail-field {
           padding: 14px;
           border-radius: 18px;
-          background: rgba(246, 250, 252, 0.92);
-          border: 1px solid rgba(13, 143, 220, 0.08);
+          background: var(--card-bg-strong);
+          border: 1px solid var(--card-border);
         }
 
         .detail-label {
@@ -969,8 +1059,8 @@ class BakalariPanel extends HTMLElement {
         .detail-note {
           padding: 18px;
           border-radius: 20px;
-          background: rgba(250, 252, 253, 0.96);
-          border: 1px solid rgba(13, 143, 220, 0.08);
+          background: var(--card-bg-strong);
+          border: 1px solid var(--card-border);
           font-size: 15px;
           line-height: 1.6;
           white-space: pre-wrap;
@@ -985,8 +1075,8 @@ class BakalariPanel extends HTMLElement {
         .attachment-chip {
           padding: 12px 14px;
           border-radius: 18px;
-          background: rgba(255, 255, 255, 0.96);
-          border: 1px solid rgba(13, 143, 220, 0.12);
+          background: var(--card-bg);
+          border: 1px solid var(--card-border);
           min-width: 180px;
         }
 
@@ -1011,8 +1101,8 @@ class BakalariPanel extends HTMLElement {
         .mark-entry {
           padding: 14px;
           border-radius: 18px;
-          background: rgba(255, 255, 255, 0.96);
-          border: 1px solid rgba(13, 143, 220, 0.12);
+          background: var(--card-bg);
+          border: 1px solid var(--card-border);
         }
 
         .mark-entry-head {
@@ -1036,8 +1126,8 @@ class BakalariPanel extends HTMLElement {
           align-items: center;
           justify-content: center;
           border-radius: 14px;
-          background: linear-gradient(135deg, rgba(13, 143, 220, 0.14), rgba(8, 117, 184, 0.2));
-          color: #0b77ba;
+          background: var(--accent-soft);
+          color: var(--text-main);
           font-size: 20px;
           font-weight: 800;
           flex: 0 0 auto;
@@ -1074,8 +1164,8 @@ class BakalariPanel extends HTMLElement {
         }
 
         .error {
-          color: #a53b3b;
-          background: rgba(255, 241, 241, 0.94);
+          color: var(--text-main);
+          background: var(--error-surface);
         }
 
         @media (max-width: 1200px) {
@@ -1103,10 +1193,14 @@ class BakalariPanel extends HTMLElement {
           }
 
           .select-wrap,
-          select,
           .switch,
           .refresh-button {
             width: 100%;
+          }
+
+          .select-wrap select {
+            flex: 1;
+            min-width: 0;
           }
 
           .switch {
@@ -1119,6 +1213,20 @@ class BakalariPanel extends HTMLElement {
         }
 
         @media (max-width: 640px) {
+          .grid-card {
+            display: none;
+          }
+
+          .timetable-agenda {
+            display: grid;
+            gap: var(--ha-space-3, 12px);
+          }
+
+          .switch-button {
+            flex: 1 1 auto;
+            padding-inline: 12px;
+          }
+
           .summary-grid {
             grid-template-columns: 1fr;
           }
@@ -1132,19 +1240,35 @@ class BakalariPanel extends HTMLElement {
         ${this._renderBody(entry, week, gradeSubject, homework, message, titleKey, subtitleKey)}
       </div>
     `;
+    if (focusKey) {
+      const replacement = Array.from(this.shadowRoot.querySelectorAll(`[${focusKey.name}]`)).find(
+        (element) => element.getAttribute(focusKey.name) === focusKey.value
+      );
+      (replacement || this.shadowRoot.querySelector('[data-action="refresh"]'))?.focus({ preventScroll: true });
+    }
+    const grid = this.shadowRoot.getElementById("timetable-grid");
+    if (grid && previousGrid?.dataset.entryId === grid.dataset.entryId &&
+        previousGrid?.dataset.gridWeek === grid.dataset.gridWeek) {
+      grid.scrollLeft = previousGridScroll;
+    }
   }
 
   _renderBody(entry, week, gradeSubject, homework, message, titleKey, subtitleKey) {
-    if (this._loading) {
-      return `<div class="state">${this._escapeHtml(this._t("loading"))}</div>`;
-    }
-
-    if (this._error) {
-      return `<div class="state error">${this._escapeHtml(this._error || this._t("loadError"))}</div>`;
-    }
+    const refresh = `<button class="refresh-button" data-action="refresh" aria-disabled="${this._loading || Boolean(this._savingHomework)}">
+      ${this._escapeHtml(this._t("refresh"))}
+    </button>`;
+    const loadStatus = this._loading
+      ? `<p class="state" role="status">${this._escapeHtml(this._t("loading"))}</p>`
+      : this._error
+        ? `<p class="state error" role="alert">${this._escapeHtml(this._t(this._error))}</p>`
+        : "";
 
     if (!entry) {
-      return `<div class="empty-state">${this._escapeHtml(this._t("noData"))}</div>`;
+      return `
+        <h1 class="title">${this._escapeHtml(this._t(titleKey))}</h1>
+        ${loadStatus || `<p class="empty-state">${this._escapeHtml(this._t("noData"))}</p>`}
+        ${refresh}
+      `;
     }
 
     const entryOptions = (this._entries || [])
@@ -1163,6 +1287,7 @@ class BakalariPanel extends HTMLElement {
           <button
             class="switch-button ${this._selectedView === view ? "active" : ""}"
             data-view="${view}"
+            aria-pressed="${this._selectedView === view}"
           >
             ${this._escapeHtml(this._t(view))}
           </button>
@@ -1176,8 +1301,9 @@ class BakalariPanel extends HTMLElement {
           <button
             class="switch-button ${Number(item.offset) === Number(this._selectedWeekOffset) ? "active" : ""}"
             data-week-offset="${Number(item.offset)}"
+            aria-pressed="${Number(item.offset) === Number(this._selectedWeekOffset)}"
           >
-            ${this._escapeHtml(item.label)}
+            ${this._escapeHtml(Number(item.offset) === 0 ? this._t("thisWeek") : this._t("nextWeek"))}
           </button>
         `
       )
@@ -1203,9 +1329,11 @@ class BakalariPanel extends HTMLElement {
           </div>
           <div class="switch">${viewButtons}</div>
           ${this._selectedView === "timetable" ? `<div class="switch">${weekButtons}</div>` : ""}
-          <button class="refresh-button" data-action="refresh">${this._escapeHtml(this._t("refresh"))}</button>
+          ${refresh}
         </div>
       </section>
+      ${loadStatus}
+      ${this._renderDataFreshness(entry)}
       ${
         this._selectedView === "grades"
           ? this._renderGrades(entry, gradeSubject)
@@ -1213,18 +1341,68 @@ class BakalariPanel extends HTMLElement {
           ? this._renderHomeworks(entry, homework)
           : this._selectedView === "messages"
             ? this._renderMessages(entry, message)
-            : this._renderGrid(week)
+            : this._renderTimetable(week)
       }
     `;
   }
 
-  _renderGrid(week) {
+  _renderDataFreshness(entry) {
+    const updated = entry.last_updated && new Date(entry.last_updated);
+    const isStale = Boolean(this._error) || entry.last_update_success === false;
+    const stamp = updated && Number.isFinite(updated.getTime())
+      ? `<span>${this._escapeHtml(this._t("lastUpdated"))} <time datetime="${updated.toISOString()}">${this._escapeHtml(new Intl.DateTimeFormat(this._locale === "cs" ? "cs-CZ" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(updated))}</time></span>`
+      : "";
+
+    if (isStale) {
+      return `<p class="state stale-notice" role="status">${this._escapeHtml(this._t("staleData"))} ${stamp}</p>`;
+    }
+    return stamp ? `<p class="data-freshness">${stamp}</p>` : "";
+  }
+
+  _renderTimetable(week) {
     const hours = Array.isArray(week?.hours) ? week.hours : [];
     const days = Array.isArray(week?.days) ? week.days : [];
-    if (!hours.length || !days.length) {
+    if (!days.length || (!hours.length && !days.some((day) => day.lessons?.length || day.day_description))) {
       return `<div class="empty-state">${this._escapeHtml(this._t("emptyTimetable"))}</div>`;
     }
 
+    return `${hours.length ? this._renderGrid(hours, days) : ""}${this._renderAgenda(hours, days)}`;
+  }
+
+  _renderAgenda(hours, days) {
+    const hourById = new Map(hours.map((hour) => [Number(hour.id), hour]));
+    const dayFormatter = new Intl.DateTimeFormat(this._locale === "cs" ? "cs-CZ" : "en-US", {
+      weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+    });
+    const rows = days.map((day) => {
+      const date = new Date(day.date);
+      const heading = Number.isFinite(date.getTime())
+        ? dayFormatter.format(date)
+        : [day.day_short, day.day_label].filter(Boolean).join(" ");
+      const lessons = (day.lessons || []).map((lesson) => {
+        const hour = hourById.get(Number(lesson.hour_id));
+        const start = hour?.begin_time || lesson.start?.slice(11, 16);
+        const end = hour?.end_time || lesson.end?.slice(11, 16);
+        return `<li class="agenda-lesson">
+          <div class="agenda-time">
+            ${start ? `<span>${this._escapeHtml(start)}</span>` : ""}
+            ${end ? `<span>${this._escapeHtml(end)}</span>` : ""}
+          </div>
+          ${this._renderLesson(lesson)}
+        </li>`;
+      }).join("");
+      const note = day.day_description || (!lessons && this._t("noLessonsToday"));
+      return `<section class="agenda-day">
+        <h2>${this._escapeHtml(heading)}</h2>
+        ${note ? `<p class="agenda-note">${this._escapeHtml(note)}</p>` : ""}
+        ${lessons ? `<ol class="agenda-lessons" role="list">${lessons}</ol>` : ""}
+      </section>`;
+    }).join("");
+
+    return `<section class="timetable-agenda ${hours.length ? "" : "agenda-only"}" aria-label="${this._escapeHtml(this._t("timetable"))}">${rows}</section>`;
+  }
+
+  _renderGrid(hours, days) {
     const header = hours
       .map(
         (hour) => `
@@ -1268,7 +1446,9 @@ class BakalariPanel extends HTMLElement {
       .join("");
 
     return `
-      <section class="grid-card">
+      <section id="timetable-grid" class="grid-card" tabindex="0"
+        data-entry-id="${this._escapeHtml(this._selectedEntryId)}" data-grid-week="${this._selectedWeekOffset}"
+        aria-label="${this._escapeHtml(this._t("timetable"))}">
         <div class="grid" style="--hour-count:${hours.length}">
           <div class="corner"></div>
           ${header}
@@ -1285,6 +1465,8 @@ class BakalariPanel extends HTMLElement {
     const meta = [];
     if (lesson.change_label) {
       meta.push(`${this._t("change")}: ${lesson.change_label}`);
+    } else if (lesson.is_canceled) {
+      meta.push(this._t("cancelledLesson"));
     }
     if (lesson.theme) {
       meta.push(`${this._t("theme")}: ${lesson.theme}`);
@@ -1343,7 +1525,7 @@ class BakalariPanel extends HTMLElement {
           </div>
         </div>
         <div class="homework-detail-card">
-          ${selectedHomework ? this._renderHomeworkDetail(selectedHomework) : this._renderNoHomeworkSelected()}
+          ${selectedHomework ? this._renderHomeworkDetail(selectedHomework, entry.can_write) : this._renderNoHomeworkSelected()}
         </div>
       </section>
     `;
@@ -1365,7 +1547,7 @@ class BakalariPanel extends HTMLElement {
     }
 
     return `
-      <button class="homework-item ${isActive ? "active" : ""}" data-homework-id="${this._escapeHtml(String(homework.id || ""))}">
+      <button class="homework-item ${isActive ? "active" : ""}" aria-pressed="${isActive}" data-homework-id="${this._escapeHtml(String(homework.id || ""))}">
         <div class="homework-item-top">
           <div class="homework-subject">${this._escapeHtml(homework.subject || homework.subject_abbrev || "Úkol")}</div>
           <span class="status-chip ${status.className}">${this._escapeHtml(status.label)}</span>
@@ -1376,7 +1558,7 @@ class BakalariPanel extends HTMLElement {
     `;
   }
 
-  _renderHomeworkDetail(homework) {
+  _renderHomeworkDetail(homework, canWrite) {
     const status = this._homeworkStatus(homework);
     const attachmentList = Array.isArray(homework.attachments) ? homework.attachments : [];
     const detailFields = [
@@ -1409,16 +1591,23 @@ class BakalariPanel extends HTMLElement {
       </div>
 
       ${
-        !homework.closed
+        canWrite && !homework.closed
           ? `<div class="detail-actions">
               <button
                 class="action-button"
                 data-homework-toggle-id="${this._escapeHtml(String(homework.id || ""))}"
+                aria-disabled="${Boolean(this._savingHomework) || this._loading}"
                 data-homework-toggle-done="${homework.done ? "false" : "true"}"
               >
                 ${this._escapeHtml(this._t(homework.done ? "markUndone" : "markDone"))}
               </button>
-            </div>`
+            </div>
+            ${this._savingHomework?.entryId === this._selectedEntryId && this._savingHomework?.homeworkId === String(homework.id)
+              ? `<p role="status">${this._escapeHtml(this._t("homeworkSaving"))}</p>`
+              : ""}
+            ${this._homeworkError?.entryId === this._selectedEntryId && this._homeworkError?.homeworkId === String(homework.id)
+              ? `<p class="state error" role="alert">${this._escapeHtml(this._t("homeworkSaveError"))}</p>`
+              : ""}`
           : ""
       }
 
@@ -1462,19 +1651,25 @@ class BakalariPanel extends HTMLElement {
   }
 
   async _toggleHomeworkDone(homeworkId, done) {
-    if (!this._hass || !homeworkId || !this._selectedEntryId) {
+    if (!this._hass || !homeworkId || !this._selectedEntryId || this._savingHomework || this._loading) {
       return;
     }
 
+    const entryId = this._selectedEntryId;
+    this._savingHomework = { entryId, homeworkId };
+    this._homeworkError = null;
+    this._render();
     try {
       await this._hass.callService("bakalari", "set_homework_done", {
-        entry_id: this._selectedEntryId,
+        entry_id: entryId,
         homework_id: homeworkId,
         done,
       });
       await this._loadData();
-    } catch (err) {
-      this._error = err?.message || this._t("loadError");
+    } catch {
+      this._homeworkError = { entryId, homeworkId };
+    } finally {
+      this._savingHomework = null;
       this._render();
     }
   }
@@ -1541,7 +1736,7 @@ class BakalariPanel extends HTMLElement {
     meta.push(`${this._t("markCount")}: ${subject.mark_count ?? 0}`);
 
     return `
-      <button class="homework-item ${isActive ? "active" : ""}" data-grade-subject-id="${this._escapeHtml(String(subject.subject_id || ""))}">
+      <button class="homework-item ${isActive ? "active" : ""}" aria-pressed="${isActive}" data-grade-subject-id="${this._escapeHtml(String(subject.subject_id || ""))}">
         <div class="homework-item-top">
           <div class="homework-subject">${this._escapeHtml(subject.name || subject.abbrev || "Předmět")}</div>
           ${subject.average_text ? `<span class="status-chip status-open">${this._escapeHtml(subject.average_text)}</span>` : ""}
@@ -1702,7 +1897,7 @@ class BakalariPanel extends HTMLElement {
     ].filter(Boolean);
 
     return `
-      <button class="homework-item ${isActive ? "active" : ""}" data-message-id="${this._escapeHtml(String(message.uid || ""))}">
+      <button class="homework-item ${isActive ? "active" : ""}" aria-pressed="${isActive}" data-message-id="${this._escapeHtml(String(message.uid || ""))}">
         <div class="homework-item-top">
           <div class="homework-subject">${this._escapeHtml(message.title || "Zpráva")}</div>
           <span class="status-chip ${status.className}">${this._escapeHtml(status.label)}</span>
@@ -1818,6 +2013,7 @@ class BakalariPanel extends HTMLElement {
           <button
             class="switch-button ${this._selectedMessageFilter === value ? "active" : ""}"
             data-message-filter="${value}"
+            aria-pressed="${this._selectedMessageFilter === value}"
           >
             ${this._escapeHtml(`${this._t(labelKey)} (${count ?? 0})`)}
           </button>
@@ -1828,7 +2024,7 @@ class BakalariPanel extends HTMLElement {
 
   _lessonStyle(lesson) {
     if (lesson.is_canceled || lesson.change_label === "Školní akce") {
-      return "--lesson-bg: rgba(223, 241, 220, 0.95); --lesson-fg: #5a8a32; --lesson-border: rgba(120, 171, 88, 0.35);";
+      return "--lesson-hue: 95";
     }
 
     const seed = String(lesson.subject_abbrev || lesson.subject || "lesson");
@@ -1838,7 +2034,7 @@ class BakalariPanel extends HTMLElement {
       hash |= 0;
     }
     const hue = Math.abs(hash) % 360;
-    return `--lesson-bg: hsla(${hue}, 78%, 94%, 0.98); --lesson-fg: hsl(${hue}, 62%, 38%); --lesson-border: hsla(${hue}, 55%, 74%, 0.72);`;
+    return `--lesson-hue: ${hue}`;
   }
 
   _formatDate(value) {
