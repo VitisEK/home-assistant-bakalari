@@ -25,7 +25,7 @@ MAX_RECENT_ITEMS_LIMIT = 100
 
 DEFAULT_TIMEOUT = 20
 CLIENT_ID = "ANDR"
-USER_AGENT = "Home Assistant Bakalari custom integration/0.2.0"
+USER_AGENT = "Home Assistant Bakalari custom integration/0.2.1"
 
 LOGIN_ENDPOINT = "/api/login"
 USER_ENDPOINT = "/api/3/user"
