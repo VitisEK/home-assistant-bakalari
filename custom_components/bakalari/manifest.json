@@ -1,14 +1,22 @@
 {
   "domain": "bakalari",
   "name": "Bakalari",
+  "codeowners": [
+    "@VitisEK"
+  ],
   "config_flow": true,
-  "dependencies": ["http", "panel_custom", "websocket_api"],
+  "dependencies": [
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/VitisEK/home-assistant-bakalari",
-  "issue_tracker": "https://github.com/VitisEK/home-assistant-bakalari/issues",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "loggers": ["custom_components.bakalari"],
-  "codeowners": ["@VitisEK"],
+  "issue_tracker": "https://github.com/VitisEK/home-assistant-bakalari/issues",
+  "loggers": [
+    "custom_components.bakalari"
+  ],
   "requirements": [],
   "version": "0.2.0"
 }
